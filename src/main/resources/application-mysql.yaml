@@ -1,0 +1,14 @@
+# 生产/本地环境：MySQL 8（先执行 db/mysql/schema.sql 与 db/mysql/data.sql）
+# 本地学习使用，默认账号 root/root；可通过环境变量 MYSQL_USER / MYSQL_PASSWORD 覆盖
+spring:
+  datasource:
+    url: jdbc:mysql://${MYSQL_HOST:127.0.0.1}:${MYSQL_PORT:3306}/${MYSQL_DB:property_management}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    username: ${MYSQL_USER:root}
+    password: ${MYSQL_PASSWORD:root}
+    hikari:
+      maximum-pool-size: 20
+      minimum-idle: 5
+  sql:
+    init:
+      mode: never

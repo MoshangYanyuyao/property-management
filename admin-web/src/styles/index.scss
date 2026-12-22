@@ -1,0 +1,236 @@
+/* 全局样式：浅色专业风，主色 #2F6BFF */
+:root {
+  --pm-primary: #2f6bff;
+  --pm-primary-soft: #eaf0ff;
+  --pm-text: #1f2937;
+  --pm-text-secondary: #6b7280;
+  --pm-border: #e8ecf3;
+  --pm-bg: #f5f7fb;
+  --pm-radius: 12px;
+
+  --el-color-primary: #2f6bff;
+  --el-color-primary-light-3: #6d97ff;
+  --el-color-primary-light-5: #97b5ff;
+  --el-color-primary-light-7: #c1d3ff;
+  --el-color-primary-light-8: #d5e1ff;
+  --el-color-primary-light-9: #eaf0ff;
+  --el-color-primary-dark-2: #2656cc;
+  --el-border-radius-base: 8px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: 'Helvetica Neue', Helvetica, 'PingFang SC', 'Microsoft YaHei', Arial, sans-serif;
+  font-size: 14px;
+  color: var(--pm-text);
+  background-color: var(--pm-bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: var(--pm-primary);
+  text-decoration: none;
+}
+
+/* 通用页面容器 */
+.page-container {
+  padding: 16px 20px 24px;
+}
+
+.page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+
+  .page-header__title {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 600;
+    color: var(--pm-text);
+  }
+
+  .page-header__desc {
+    margin: 6px 0 0;
+    font-size: 13px;
+    color: var(--pm-text-secondary);
+  }
+}
+
+/* 卡片 */
+.pm-card {
+  background: #fff;
+  border: 1px solid var(--pm-border);
+  border-radius: var(--pm-radius);
+  padding: 16px 18px;
+
+  & + .pm-card {
+    margin-top: 16px;
+  }
+}
+
+.pm-card__title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+
+  h3 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+  }
+}
+
+/* 查询表单栏 */
+.filter-bar {
+  .el-form-item {
+    margin-bottom: 12px;
+  }
+
+  .el-input,
+  .el-select,
+  .el-date-editor {
+    width: 100%;
+  }
+}
+
+/* 表格工具栏 */
+.table-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.table-toolbar__left,
+.table-toolbar__right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* 分页条 */
+.pagination-bar {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+
+/* 文本与金额 */
+.text-muted {
+  color: var(--pm-text-secondary);
+}
+
+.text-danger {
+  color: #f56c6c;
+}
+
+.text-success {
+  color: #67c23a;
+}
+
+.text-warning {
+  color: #e6a23c;
+}
+
+.money {
+  font-family: 'DIN Alternate', 'Helvetica Neue', Arial, sans-serif;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.money-lg {
+  font-size: 22px;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+/* 详情抽屉 */
+.detail-section {
+  padding: 4px 0 12px;
+
+  & + .detail-section {
+    border-top: 1px dashed var(--pm-border);
+  }
+}
+
+.detail-section__title {
+  margin: 12px 0 10px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--pm-text);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+
+  &::before {
+    content: '';
+    width: 3px;
+    height: 14px;
+    border-radius: 2px;
+    background: var(--pm-primary);
+  }
+}
+
+.el-table {
+  --el-table-header-bg-color: #f7f9fc;
+  --el-table-header-text-color: #4b5563;
+  font-size: 13px;
+}
+
+.el-descriptions__label {
+  color: var(--pm-text-secondary) !important;
+}
+
+/* 打印样式：只保留 #print-area */
+#print-area {
+  display: none;
+}
+
+@media print {
+  body {
+    background: #fff;
+  }
+
+  body > * {
+    visibility: hidden;
+  }
+
+  #print-area {
+    display: block !important;
+    visibility: visible;
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    padding: 24px;
+    background: #fff;
+    color: #000;
+  }
+
+  #print-area * {
+    visibility: visible;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+}
