@@ -92,7 +92,7 @@
       <view v-else class="repair-list">
         <view v-for="order in recentRepairs" :key="order.id" class="repair-item" @tap="goRepairDetail(order.id)">
           <view class="repair-head">
-            <text class="repair-type">{{ order.repairType || '报修' }}</text>
+            <text class="repair-type">{{ order.repairTypeLabel || order.repairType || '报修' }}</text>
             <StatusTag
               :text="repairStatusText(order.status, order.statusLabel)"
               :type="repairStatusTagType(order.status)"

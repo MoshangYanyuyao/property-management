@@ -48,7 +48,7 @@
         <view class="card-title"><text>报修信息</text></view>
         <view class="info-row">
           <text class="info-label">报修类型</text>
-          <text class="info-value">{{ order.repairType }}</text>
+          <text class="info-value">{{ order.repairTypeLabel || order.repairType }}</text>
         </view>
         <view class="info-row">
           <text class="info-label">报修房屋</text>

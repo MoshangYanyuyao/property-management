@@ -44,6 +44,12 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '业主管理', perm: 'owner:view' }
       },
       {
+        path: 'parking-spaces',
+        name: 'ParkingSpaces',
+        component: () => import('@/views/parking/index.vue'),
+        meta: { title: '车位管理', perm: 'parking:view' }
+      },
+      {
         path: 'fee-items',
         name: 'FeeItems',
         component: () => import('@/views/fee/item.vue'),

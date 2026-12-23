@@ -14,25 +14,25 @@
 
 | 模块 | 目录 | 技术栈 | 说明 |
 | --- | --- | --- | --- |
-| 后端服务 | `src/` | Spring Boot 3.4.5 + Spring Security 6 + JWT + MyBatis-Plus + MySQL 8 | 67 个 REST 接口，统一 `{code,message,data}` 返回 |
-| 物业 Web 后台 | `admin-web/` | Vue 3 + TypeScript + Vite + Element Plus + ECharts + Pinia | 16 个页面，菜单/按钮级权限控制 |
+| 后端服务 | `src/` | Spring Boot 3.4.5 + Spring Security 6 + JWT + MyBatis-Plus + MySQL 8 | 71 个 REST 接口，统一 `{code,message,data}` 返回 |
+| 物业 Web 后台 | `admin-web/` | Vue 3 + TypeScript + Vite + Element Plus + ECharts + Pinia | 17 个页面，菜单/按钮级权限控制 |
 | 业主端小程序 | `miniapp/` | uni-app + Vue 3 + TypeScript | 11 个页面，可编译 H5 或微信小程序 |
-| 数据库脚本 | `db/mysql/` | MySQL 8 DDL/DML | 23 张表 + 演示数据 |
+| 数据库脚本 | `db/mysql/` | MySQL 8 DDL/DML | 24 张表 + 演示数据 |
 | 项目文档 | `docs/` | Markdown | 接口、数据库、业务流程、启动说明 |
 
 ## 功能模块
 
 | 模块 | 主要能力 |
 | --- | --- |
-| 1. 基础资料 | 小区 / 楼栋 / 房屋台账、业主档案、业主-房屋关系（业主/家属/租户）、收费项目、计费规则 |
+| 1. 基础资料 | 小区 / 楼栋 / 房屋台账（编号规则 `YGHY-001-1201`，自动识别楼栋与楼层）、业主档案、业主-房屋关系、**车位管理（一户一车位）**、收费项目、计费规则 |
 | 2. 账单管理 | 按规则批量出账（按月/按面积/按固定额/按用量）、账单明细、减免与调整日志、滞纳金自动计算、作废 |
 | 3. 缴费核销 | 现金收款登记、线上支付（模拟回调）、核销、退款，支持一张账单多次部分缴费 |
 | 4. 收据管理 | 收据号自动生成、金额大写、收据打印 / 补打、CSV 导出 |
 | 5. 报修工单 | 业主提交、客服派单、维修工接单/处理/完工、业主验收、驳回、取消、超时预警、附件上传 |
 | 6. 工单收费联动 | 维修费用确认后自动生成账单并挂接工单，工单费用明细独立归集与统计 |
-| 7. 对账统计 | 看板 8 项指标 + 4 张图表、月度收缴率、欠费排行、房屋/业主维度对账、报表导出 |
+| 7. 对账统计 | 分角色看板：管理员/财务看社区整体营收与图表，客服只看本人经手的收款与单据，维修工只看本人工单量与维修费收入；欠费排行、月度收缴率、对账报表导出 |
 | 8. 消息通知 | 公告与缴费/报修提醒推送，业主端消息列表 |
-| 系统管理 | 用户、角色、权限（`角色-权限` 关联）、操作日志（AOP 审计 + traceId 链路） |
+| 系统管理 | 用户、角色、权限（`角色-权限` 关联）、操作日志（AOP 审计 + traceId 链路）；报修类型支持水电/管道/门窗/家电/电梯/公共区域/保洁/其他 |
 
 ## 核心设计
 
@@ -70,8 +70,8 @@ stateDiagram-v2
 `MyBatis-Plus @Version` 乐观锁 + `UPDATE ... WHERE pay_status <> 'SUCCESS'` 幂等闸门 + 支付流水号唯一约束，保证同一笔支付回调重复投递只入账一次。
 
 **权限控制**
-接口级：67 个接口全部标注 `@PreAuthorize("hasAuthority('xxx:yyy')")`；
-数据级：业主仅能查自己绑定的房屋与工单，维修工仅能查派给自己的工单（Service 层强制拼装条件）；
+接口级：71 个接口全部标注 `@PreAuthorize("hasAuthority('xxx:yyy')")`；
+数据级：业主仅能查自己绑定的房屋与工单，维修工仅能查派给自己的工单，客服/前台仅能查自己经手的收款与收据（Service 层强制拼装条件）；
 字段级：手机号等敏感字段通过 `MaskUtils` 脱敏输出。
 
 **审计与链路**
@@ -80,13 +80,13 @@ stateDiagram-v2
 **定时任务**（`ScheduledTasks`）
 每月 1 日 02:00 自动出账、每日 02:30 计算滞纳金、每 30 分钟扫描超时工单、每日 09:00 推送逾期提醒。
 
-## 数据库设计（23 张表）
+## 数据库设计（24 张表）
 
 | 分组 | 表 |
 | --- | --- |
 | 权限 | `sys_user`、`sys_role`、`sys_user_role`、`sys_permission`、`sys_role_permission` |
 | 审计 | `sys_operation_log` |
-| 基础资料 | `community`、`building`、`house`、`owner`、`owner_house`、`fee_item`、`fee_rule` |
+| 基础资料 | `community`、`building`、`house`、`owner`、`owner_house`、`parking_space`、`fee_item`、`fee_rule` |
 | 收费 | `bill`、`bill_detail`、`bill_adjust_log`、`payment`、`receipt` |
 | 报修 | `repair_order`、`repair_order_log`、`repair_fee`、`repair_attachment` |
 | 通知 | `notice` |
@@ -138,7 +138,7 @@ npm run dev:h5          # 或浏览器预览
 | --- | --- | --- | --- |
 | 系统管理员 | `admin` | `123456` | 全部模块 |
 | 财务 | `finance` | `123456` | 账单、缴费、收据、对账统计 |
-| 客服 | `service` | `123456` | 基础资料、报修派单、通知 |
+| 客服（前台） | `service` | `123456` | 房屋/业主台账、现金收款与收据打印、报修派单；看板仅显示本人经手数据 |
 | 维修工 | `repair01` | `123456` | 仅自己的工单与费用 |
 | 业主 | `owner01` | `123456` | 仅自己房屋的账单、报修、收据 |
 
@@ -154,7 +154,7 @@ npm run dev:h5          # 或浏览器预览
 
 ## 文档
 
-- [接口文档](docs/API.md)：67 个接口的请求/响应示例
+- [接口文档](docs/API.md)：71 个接口的请求/响应示例
 - [数据库设计说明](docs/DATABASE.md)：表结构、索引、字段含义
 - [业务流程说明](docs/BUSINESS_FLOW.md)：出账、缴费、核销、报修工单流程图
 - [启动说明](docs/STARTUP.md)：环境准备、MySQL 连接、常见问题

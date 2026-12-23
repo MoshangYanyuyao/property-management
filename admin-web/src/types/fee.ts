@@ -12,7 +12,7 @@ export interface FeeItem {
   cycle: string
   ladderRule?: string
   lateFeeRate?: number
-  status: number
+  status: string
   remark?: string
 }
 
@@ -30,7 +30,7 @@ export interface FeeRule {
   ladderRule?: string
   lateFeeRate?: number
   effectiveDate?: string
-  status: number
+  status: string
 }
 
 export type FeeRuleForm = Omit<FeeRule, 'id' | 'feeItemName'>

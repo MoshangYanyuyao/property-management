@@ -96,6 +96,13 @@ public class BasicDataController {
         return ApiResponse.ok();
     }
 
+    @DeleteMapping("/owners/{id}")
+    @PreAuthorize("hasAuthority('owner:save')")
+    public ApiResponse<Void> deleteOwner(@PathVariable Long id) {
+        basicDataService.deleteOwner(id);
+        return ApiResponse.ok();
+    }
+
     @PostMapping("/owners/bind")
     @PreAuthorize("hasAuthority('owner:bind')")
     public ApiResponse<Void> bindHouse(@Valid @RequestBody HouseDtos.BindRequest request) {

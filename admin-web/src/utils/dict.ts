@@ -33,6 +33,41 @@ export const calcModeOptions: Option[] = [
   { label: '阶梯计价', value: 'LADDER', type: 'info' }
 ]
 
+/** 通用启用/停用状态 */
+export const enableStatusOptions: Option[] = [
+  { label: '启用', value: 'ENABLED', type: 'success' },
+  { label: '停用', value: 'DISABLED', type: 'info' }
+]
+
+/**
+ * 把阶梯规则 JSON 解析为中文摘要，例如：
+ * [{"min":0,"max":100,"price":2.5},{"min":100,"max":null,"price":3.6}]
+ * => "0~100：2.50 元/单位；100 以上：3.60 元/单位"
+ */
+export function formatLadderRule(rule?: string | null): string {
+  if (!rule) return '-'
+  try {
+    const tiers = JSON.parse(rule) as Array<{ min?: number; max?: number | null; price?: number }>
+    if (!Array.isArray(tiers) || tiers.length === 0) return '-'
+    return tiers
+      .map((t, idx) => {
+        const min = t.min ?? 0
+        const max = t.max
+        const price = t.price ?? 0
+        const range =
+          max === null || max === undefined
+            ? `${min} 以上`
+            : idx === 0 && min === 0
+              ? `0~${max}`
+              : `${min}~${max}`
+        return `${range}：${Number(price).toFixed(2)} 元/单位`
+      })
+      .join('；')
+  } catch {
+    return rule
+  }
+}
+
 export const cycleOptions: Option[] = [
   { label: '每月', value: 'MONTH' },
   { label: '每季', value: 'QUARTER' },
@@ -71,12 +106,25 @@ export const urgencyOptions: Option[] = [
   { label: '紧急', value: 'URGENT', type: 'danger' }
 ]
 
+export const houseTypeOptions: string[] = [
+  '一室一厅',
+  '两室一厅',
+  '两室两厅',
+  '三室一厅',
+  '三室两厅',
+  '四室两厅',
+  '复式',
+  '别墅'
+]
+
 export const repairTypeOptions: Option[] = [
   { label: '水电维修', value: 'WATER_ELECTRIC' },
   { label: '管道疏通', value: 'PIPELINE' },
   { label: '门窗五金', value: 'DOOR_WINDOW' },
   { label: '家电设备', value: 'APPLIANCE' },
+  { label: '电梯故障', value: 'ELEVATOR' },
   { label: '公共区域', value: 'PUBLIC_AREA' },
+  { label: '卫生保洁', value: 'CLEANING' },
   { label: '其他', value: 'OTHER' }
 ]
 

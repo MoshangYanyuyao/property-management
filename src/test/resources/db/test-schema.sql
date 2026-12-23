@@ -23,6 +23,7 @@ DROP TABLE IF EXISTS repair_order_log;
 DROP TABLE IF EXISTS repair_fee;
 DROP TABLE IF EXISTS repair_attachment;
 DROP TABLE IF EXISTS notice;
+DROP TABLE IF EXISTS parking_space;
 
 -- =====================================================================
 -- 社区物业收费与报修工单登记管理系统 - MySQL 8 建表脚本
@@ -398,3 +399,21 @@ CREATE TABLE notice (
     created_at  DATETIME NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 CREATE INDEX idx_notice_receiver ON notice (receiver_id, read_flag);
+
+-- ---------------- 车位（一户一车位） ----------------
+CREATE TABLE parking_space (
+    id           BIGINT AUTO_INCREMENT PRIMARY KEY,
+    community_id BIGINT NOT NULL,
+    house_id     BIGINT NOT NULL,
+    owner_id     BIGINT,
+    space_no     VARCHAR(32) NOT NULL,
+    parking_type VARCHAR(16) NOT NULL DEFAULT 'FIXED',
+    monthly_fee  DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+    status       VARCHAR(16) NOT NULL DEFAULT 'IN_USE',
+    remark       VARCHAR(255),
+    created_at   DATETIME NOT NULL,
+    updated_at   DATETIME NOT NULL,
+    deleted      INT NOT NULL DEFAULT 0,
+    CONSTRAINT uk_parking_space_no UNIQUE (community_id, space_no),
+    CONSTRAINT uk_parking_house UNIQUE (house_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;

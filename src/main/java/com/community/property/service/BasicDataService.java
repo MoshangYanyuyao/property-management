@@ -11,6 +11,7 @@ import com.community.property.entity.Community;
 import com.community.property.entity.House;
 import com.community.property.entity.Owner;
 import com.community.property.entity.OwnerHouse;
+import com.community.property.entity.ParkingSpace;
 import com.community.property.entity.SysUser;
 import com.community.property.enums.HouseStatus;
 import com.community.property.mapper.BuildingMapper;
@@ -18,15 +19,19 @@ import com.community.property.mapper.CommunityMapper;
 import com.community.property.mapper.HouseMapper;
 import com.community.property.mapper.OwnerHouseMapper;
 import com.community.property.mapper.OwnerMapper;
+import com.community.property.mapper.ParkingSpaceMapper;
 import com.community.property.mapper.SysUserMapper;
 import com.community.property.security.LoginUser;
 import com.community.property.security.SecurityUtils;
+import com.community.property.util.HouseCodeUtils;
 import com.community.property.util.MaskUtils;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -47,6 +52,10 @@ public class BasicDataService {
     private final OwnerMapper ownerMapper;
     private final OwnerHouseMapper ownerHouseMapper;
     private final SysUserMapper userMapper;
+    private final ParkingSpaceMapper parkingSpaceMapper;
+
+    @Value("${property.community.code:YGHY}")
+    private String communityCode;
 
     public List<HouseDtos.CommunityView> listCommunities() {
         return communityMapper.selectList(new LambdaQueryWrapper<Community>().orderByAsc(Community::getId))
@@ -99,10 +108,12 @@ public class BasicDataService {
 
     @Transactional
     public Long saveHouse(HouseDtos.HouseSaveRequest request) {
-        ensureHouseNoUnique(request.communityId(), request.houseNo(), null);
+        HouseDtos.HouseSaveRequest normalized = normalizeHouse(request, null);
+        ensureHouseNoUnique(normalized.communityId(), normalized.houseNo(), null);
         House house = new House();
-        applyHouse(house, request);
+        applyHouse(house, normalized);
         houseMapper.insert(house);
+        syncPrimaryParking(house, null);
         return house.getId();
     }
 
@@ -112,9 +123,108 @@ public class BasicDataService {
         if (house == null) {
             throw new BusinessException(ErrorCode.HOUSE_NOT_FOUND);
         }
-        ensureHouseNoUnique(request.communityId(), request.houseNo(), id);
-        applyHouse(house, request);
+        HouseDtos.HouseSaveRequest normalized = normalizeHouse(request, house);
+        ensureHouseNoUnique(normalized.communityId(), normalized.houseNo(), id);
+        String oldParkingNo = house.getParkingNo();
+        applyHouse(house, normalized);
         houseMapper.updateById(house);
+        syncPrimaryParking(house, oldParkingNo);
+    }
+
+    /** 房屋的主车位同步到车位管理：新建或改号，保证两边车位号一致 */
+    private void syncPrimaryParking(House house, String oldParkingNo) {
+        String parkingNo = house.getParkingNo();
+        if (!StringUtils.hasText(parkingNo)) {
+            return;
+        }
+        List<ParkingSpace> spaces = parkingSpaceMapper.selectList(new LambdaQueryWrapper<ParkingSpace>()
+                .eq(ParkingSpace::getHouseId, house.getId()));
+        ParkingSpace target = spaces.stream()
+                .filter(item -> item.getSpaceNo() != null && item.getSpaceNo().equals(oldParkingNo))
+                .findFirst()
+                .orElseGet(() -> spaces.stream()
+                        .filter(item -> item.getSpaceNo() != null && item.getSpaceNo().equals(parkingNo))
+                        .findFirst()
+                        .orElse(null));
+        if (target != null) {
+            if (!parkingNo.equals(target.getSpaceNo())) {
+                ensureParkingNoUnique(house.getCommunityId(), parkingNo, target.getId());
+                target.setSpaceNo(parkingNo);
+                parkingSpaceMapper.updateById(target);
+            }
+            return;
+        }
+        ensureParkingNoUnique(house.getCommunityId(), parkingNo, null);
+        ParkingSpace space = new ParkingSpace();
+        space.setCommunityId(house.getCommunityId());
+        space.setHouseId(house.getId());
+        space.setOwnerId(findPrimaryOwnerId(house.getId()));
+        space.setSpaceNo(parkingNo);
+        space.setParkingType("FIXED");
+        space.setMonthlyFee(BigDecimal.ZERO);
+        space.setStatus("IDLE");
+        space.setRemark("房屋登记时自动创建");
+        parkingSpaceMapper.insert(space);
+    }
+
+    private void ensureParkingNoUnique(Long communityId, String parkingNo, Long excludeId) {
+        Long count = parkingSpaceMapper.selectCount(new LambdaQueryWrapper<ParkingSpace>()
+                .eq(ParkingSpace::getCommunityId, communityId)
+                .eq(ParkingSpace::getSpaceNo, parkingNo)
+                .ne(excludeId != null, ParkingSpace::getId, excludeId));
+        if (count != null && count > 0) {
+            throw new BusinessException(ErrorCode.CONFLICT, "车位号 " + parkingNo + " 已被占用，请在车位管理中查看");
+        }
+    }
+
+    /**
+     * 小区信息锁定（单小区部署不可修改）；房屋编号按 YGHY-001-1201 规则解析出楼栋与楼层
+     */
+    private HouseDtos.HouseSaveRequest normalizeHouse(HouseDtos.HouseSaveRequest request, House existing) {
+        String houseNo = request.houseNo() == null ? "" : request.houseNo().trim().toUpperCase();
+        HouseCodeUtils.Parsed parsed = HouseCodeUtils.parse(houseNo)
+                .orElseThrow(() -> new BusinessException(ErrorCode.PARAM_ERROR, HouseCodeUtils.rule(communityCode)));
+
+        Long communityId = existing != null ? existing.getCommunityId() : request.communityId();
+        if (communityId == null) {
+            throw new BusinessException(ErrorCode.PARAM_ERROR, "未找到所属小区，请先初始化小区数据");
+        }
+        if (!StringUtils.hasText(request.unitNo())) {
+            throw new BusinessException(ErrorCode.PARAM_ERROR, "请填写单元，例如 1");
+        }
+        if (!StringUtils.hasText(request.houseType())) {
+            throw new BusinessException(ErrorCode.PARAM_ERROR, "请选择户型，例如 三室两厅");
+        }
+        String parkingNo = StringUtils.hasText(request.parkingNo()) ? request.parkingNo().trim().toUpperCase() : null;
+        if (parkingNo == null) {
+            throw new BusinessException(ErrorCode.PARAM_ERROR, "请填写车位号，保存后会自动登记到车位管理");
+        }
+
+        Building building = resolveBuilding(communityId, parsed.buildingNo());
+        String roomNo = StringUtils.hasText(request.roomNo()) ? request.roomNo().trim() : parsed.roomNo();
+        return new HouseDtos.HouseSaveRequest(communityId, building.getId(), houseNo,
+                request.unitNo().trim(), parsed.floorNo(), roomNo, request.area(),
+                request.houseType(), request.status(), parkingNo);
+    }
+
+    private Building resolveBuilding(Long communityId, int buildingNo) {
+        List<Building> buildings = buildingMapper.selectList(new LambdaQueryWrapper<Building>()
+                .eq(Building::getCommunityId, communityId)
+                .orderByAsc(Building::getId));
+        String expected = buildingNo + "栋";
+        for (Building building : buildings) {
+            String name = building.getName() == null ? "" : building.getName().trim();
+            if (name.equals(expected) || name.equals(communityId + expected) || name.startsWith(expected)) {
+                return building;
+            }
+        }
+        if (buildingNo >= 1 && buildingNo <= buildings.size()) {
+            return buildings.get(buildingNo - 1);
+        }
+        String available = buildings.stream().map(Building::getName)
+                .filter(StringUtils::hasText).collect(Collectors.joining("、"));
+        throw new BusinessException(ErrorCode.PARAM_ERROR,
+                "楼栋号 " + buildingNo + " 未匹配到楼栋，当前小区仅有：" + available + "；请先在楼栋资料中维护 " + expected);
     }
 
     @Transactional
@@ -139,6 +249,30 @@ public class BasicDataService {
         house.setParkingNo(request.parkingNo());
     }
 
+    private Long findPrimaryOwnerId(Long houseId) {
+        List<OwnerHouse> bindings = ownerHouseMapper.selectList(new LambdaQueryWrapper<OwnerHouse>()
+                .eq(OwnerHouse::getHouseId, houseId)
+                .eq(OwnerHouse::getStatus, "ACTIVE")
+                .orderByDesc(OwnerHouse::getPrimaryFlag));
+        return bindings.isEmpty() ? null : bindings.get(0).getOwnerId();
+    }
+
+    @Transactional
+    public void deleteOwner(Long id) {
+        Owner owner = ownerMapper.selectById(id);
+        if (owner == null) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "业主不存在");
+        }
+        ownerHouseMapper.delete(new LambdaQueryWrapper<OwnerHouse>().eq(OwnerHouse::getOwnerId, id));
+        List<ParkingSpace> spaces = parkingSpaceMapper.selectList(new LambdaQueryWrapper<ParkingSpace>()
+                .eq(ParkingSpace::getOwnerId, id));
+        for (ParkingSpace space : spaces) {
+            space.setOwnerId(null);
+            parkingSpaceMapper.updateById(space);
+        }
+        ownerMapper.deleteById(id);
+    }
+
     private void ensureHouseNoUnique(Long communityId, String houseNo, Long excludeId) {
         Long count = houseMapper.selectCount(new LambdaQueryWrapper<House>()
                 .eq(House::getCommunityId, communityId)
@@ -153,6 +287,7 @@ public class BasicDataService {
         if (houses.isEmpty()) {
             return List.of();
         }
+        boolean canSeePhone = SecurityUtils.hasRole("ADMIN");
         Map<Long, String> communityNames = communityMapper.selectList(null).stream()
                 .collect(Collectors.toMap(Community::getId, Community::getName));
         Map<Long, String> buildingNames = buildingMapper.selectList(null).stream()
@@ -165,6 +300,10 @@ public class BasicDataService {
                 .collect(Collectors.groupingBy(OwnerHouse::getHouseId));
         Map<Long, Owner> owners = ownerMapper.selectList(null).stream()
                 .collect(Collectors.toMap(Owner::getId, Function.identity()));
+        Map<Long, Long> parkingCounts = parkingSpaceMapper.selectList(new LambdaQueryWrapper<ParkingSpace>()
+                        .in(ParkingSpace::getHouseId, houses.stream().map(House::getId).toList()))
+                .stream()
+                .collect(Collectors.groupingBy(ParkingSpace::getHouseId, Collectors.counting()));
 
         return houses.stream().map(house -> {
             List<HouseDtos.OwnerBrief> briefs = ownerMap.getOrDefault(house.getId(), List.of()).stream()
@@ -173,7 +312,8 @@ public class BasicDataService {
                         return HouseDtos.OwnerBrief.builder()
                                 .ownerId(binding.getOwnerId())
                                 .ownerName(owner == null ? null : owner.getName())
-                                .phone(owner == null ? null : MaskUtils.maskPhone(owner.getPhone()))
+                                .phone(canSeePhone && owner != null ? owner.getPhone() : null)
+                                .maskedPhone(owner == null ? null : MaskUtils.maskPhone(owner.getPhone()))
                                 .relation(binding.getRelation())
                                 .primaryFlag(binding.getPrimaryFlag())
                                 .status(binding.getStatus())
@@ -197,6 +337,7 @@ public class BasicDataService {
                     .status(house.getStatus())
                     .statusLabel(statusLabel(house.getStatus()))
                     .parkingNo(house.getParkingNo())
+                    .parkingCount(parkingCounts.getOrDefault(house.getId(), 0L))
                     .ownerNames(ownerNames)
                     .owners(briefs)
                     .build();

@@ -46,4 +46,11 @@ public final class SecurityUtils {
         LoginUser loginUser = currentUserOrNull();
         return loginUser != null && loginUser.hasRole(roleCode);
     }
+
+    /** 仅客服/前台身份（不含管理员、财务）：只能查看自己经手的收款与收据 */
+    public static boolean isServiceOnly() {
+        LoginUser loginUser = currentUserOrNull();
+        return loginUser != null && loginUser.hasRole("SERVICE")
+                && !loginUser.hasRole("ADMIN") && !loginUser.hasRole("FINANCE");
+    }
 }

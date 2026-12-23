@@ -347,6 +347,9 @@ public class PaymentService {
             }
             wrapper.in(Payment::getHouseId, houseIds);
         }
+        if (SecurityUtils.isServiceOnly()) {
+            wrapper.eq(Payment::getOperatorId, SecurityUtils.currentUserId());
+        }
         Page<Payment> result = paymentMapper.selectPage(Page.of(page, size), wrapper);
         return PageResult.of(result.getTotal(), result.getCurrent(), result.getSize(), toViews(result.getRecords()));
     }

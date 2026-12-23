@@ -42,6 +42,11 @@ property:
     # 每月账单的缴费截止日
     due-day: 15
     late-fee-rate: 0.0005
+  community:
+    # 单小区部署：小区编码用于构成房屋编号，如 YGHY-001-1201
+    code: ${PROPERTY_COMMUNITY_CODE:YGHY}
+    # 小区信息锁定，统一由配置文件/数据库维护，页面不可修改
+    locked: ${PROPERTY_COMMUNITY_LOCKED:true}
 
 logging:
   level:

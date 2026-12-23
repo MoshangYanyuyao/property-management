@@ -16,9 +16,10 @@
 | 权限 | `sys_operation_log` | 操作审计日志 |
 | 基础资料 | `community` | 小区 |
 | 基础资料 | `building` | 楼栋 |
-| 基础资料 | `house` | 房屋 |
+| 基础资料 | `house` | 房屋（房屋编号规则 `YGHY-001-1201`，楼栋/楼层自动解析） |
 | 基础资料 | `owner` | 业主 |
 | 基础资料 | `owner_house` | 业主房屋绑定（支持多套房、家庭成员） |
+| 基础资料 | `parking_space` | 车位（一户一车位，绑定房屋后回写 `house.parking_no`） |
 | 收费 | `fee_item` | 收费项目 |
 | 收费 | `fee_rule` | 计费规则（按小区/楼栋覆盖） |
 | 账单 | `bill` | 账单主表 |

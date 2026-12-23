@@ -26,13 +26,13 @@
         <text class="form-label required">报修类型</text>
         <picker
           mode="selector"
-          :range="repairTypes"
+          :range="typeLabels"
           :value="typeIndex"
           @change="onTypeChange"
         >
           <view class="picker-value">
             <text :class="typeIndex >= 0 ? 'value-text' : 'placeholder'">
-              {{ typeIndex >= 0 ? repairTypes[typeIndex] : '请选择报修类型' }}
+              {{ typeIndex >= 0 ? typeLabels[typeIndex] : '请选择报修类型' }}
             </text>
             <text class="arrow">›</text>
           </view>
@@ -153,7 +153,17 @@ import { loadHouses, userState } from '@/store/user'
 import { resolveImageUrl } from '@/utils/format'
 import { uploadImage } from '@/api/file'
 
-const repairTypes = ['水电维修', '门窗维修', '公共设施', '家电维修', '卫生保洁', '其他']
+const repairTypes = [
+  { code: 'WATER_ELECTRIC', label: '水电维修' },
+  { code: 'PIPELINE', label: '管道疏通' },
+  { code: 'DOOR_WINDOW', label: '门窗五金' },
+  { code: 'APPLIANCE', label: '家电设备' },
+  { code: 'ELEVATOR', label: '电梯故障' },
+  { code: 'PUBLIC_AREA', label: '公共区域' },
+  { code: 'CLEANING', label: '卫生保洁' },
+  { code: 'OTHER', label: '其他' }
+]
+const typeLabels = repairTypes.map((item) => item.label)
 const urgencyOptions = [
   { label: '普通', value: 'NORMAL' },
   { label: '紧急', value: 'URGENT' }
@@ -282,7 +292,7 @@ async function handleSubmit() {
   try {
     const order = await createRepairOrder({
       houseId: house.houseId,
-      repairType: repairTypes[typeIndex.value],
+      repairType: repairTypes[typeIndex.value].code,
       description: description.value.trim(),
       urgency: urgency.value,
       contactName: contactName.value.trim(),

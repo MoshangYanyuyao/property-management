@@ -6,24 +6,27 @@ export interface MonthTrendItem {
 }
 
 export interface StatusDistributionItem {
-  status: string
+  key: string
   label: string
   count: number
 }
 
 export interface PayMethodDistributionItem {
-  method: string
+  key: string
   label: string
   amount: number
   count: number
 }
 
 export interface RepairTypeDistributionItem {
-  repairType: string
+  key: string
+  label: string
   count: number
 }
 
 export interface DashboardSummary {
+  /** ADMIN 经营总览 / FINANCE 财务 / SERVICE 客服前台 / REPAIR 维修工 */
+  scope: 'ADMIN' | 'FINANCE' | 'SERVICE' | 'REPAIR'
   receivableTotal: number
   receivedTotal: number
   pendingTotal: number
@@ -36,10 +39,26 @@ export interface DashboardSummary {
   urgentOrderCount: number
   completedOrderCount: number
   completionRate: number
+  myTodayReceived: number
+  myTodayPaymentCount: number
+  myMonthReceived: number
+  myPaymentCount: number
+  myReceiptCount: number
+  pendingDispatchCount: number
+  pendingAcceptCount: number
+  myOrderCount: number
+  myPendingOrderCount: number
+  myCompletedOrderCount: number
+  myIncomeToday: number
+  myIncomeWeek: number
+  myIncomeMonth: number
+  myIncomeYear: number
   monthTrend: MonthTrendItem[]
+  myTrend: MonthTrendItem[]
   billStatusDistribution: StatusDistributionItem[]
   payMethodDistribution: PayMethodDistributionItem[]
   repairTypeDistribution: RepairTypeDistributionItem[]
+  myOrderStatusDistribution: StatusDistributionItem[]
 }
 
 export interface PaymentStatistics {

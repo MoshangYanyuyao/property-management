@@ -141,6 +141,7 @@ export interface RepairOrder {
   orderNo: string
   houseNo: string
   repairType: string
+  repairTypeLabel?: string
   description: string
   urgency: string
   urgencyLabel: string

@@ -38,7 +38,19 @@
       <el-table v-loading="loading" :data="rows" border stripe>
         <el-table-column prop="name" label="业主姓名" min-width="110" />
         <el-table-column label="联系电话" min-width="130">
-          <template #default="{ row }">{{ row.maskedPhone || row.phone || '-' }}</template>
+          <template #default="{ row }">
+            <span class="phone-text">{{ revealedPhone[row.id] && row.phone ? row.phone : '***********' }}</span>
+            <el-button
+              v-if="row.phone"
+              link
+              type="primary"
+              size="small"
+              class="phone-eye"
+              :icon="View"
+              :title="revealedPhone[row.id] ? '隐藏号码' : '查看完整号码'"
+              @click="togglePhone(row.id)"
+            />
+          </template>
         </el-table-column>
         <el-table-column label="身份证号" min-width="170">
           <template #default="{ row }">
@@ -161,13 +173,14 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
-import { Plus, RefreshRight, Search } from '@element-plus/icons-vue'
+import { Plus, RefreshRight, Search, View } from '@element-plus/icons-vue'
 import TablePager from '@/components/TablePager.vue'
 import HouseSelect from '@/components/HouseSelect.vue'
 import {
   bindOwnerHouse,
   createOwner,
   deleteOwner,
+  fetchHouseDetail,
   fetchOwnerHouses,
   fetchOwners,
   unbindOwnerHouse,
@@ -184,6 +197,12 @@ const page = ref(1)
 const size = ref(10)
 const total = ref(0)
 const rows = ref<Owner[]>([])
+/** 手机号小眼睛：默认 11 个 *，点击显示完整号码 */
+const revealedPhone = reactive<Record<number, boolean>>({})
+
+function togglePhone(ownerId: number): void {
+  revealedPhone[ownerId] = !revealedPhone[ownerId]
+}
 
 const formVisible = ref(false)
 const editingId = ref<number | null>(null)
@@ -302,11 +321,47 @@ async function submitBind(): Promise<void> {
     ElMessage.warning('请选择要绑定的房屋')
     return
   }
+  const houseId = bindForm.houseId
+  const detail = await fetchHouseDetail(houseId).catch(() => null)
+  const others = (detail?.owners ?? []).filter((item) => item.ownerId !== currentOwner.value?.id)
+  if (others.length) {
+    const names = others.map((item) => item.ownerName).filter(Boolean).join('、')
+    let replace = false
+    try {
+      await ElMessageBox.confirm(
+        `房屋「${detail?.houseNo ?? ''}」已绑定业主：${names}。请选择处理方式：追加为共同业主，或替换原业主（原业主将被解绑）。`,
+        '房屋已有业主',
+        {
+          distinguishCancelAndClose: true,
+          confirmButtonText: '追加为共同业主',
+          cancelButtonText: '替换原业主',
+          type: 'warning'
+        }
+      )
+    } catch (action) {
+      if (action === 'cancel') {
+        replace = true
+      } else {
+        return
+      }
+    }
+    if (replace) {
+      submitting.value = true
+      try {
+        for (const owner of others) {
+          await unbindOwnerHouse(owner.ownerId, houseId)
+        }
+      } finally {
+        submitting.value = false
+      }
+      bindForm.primaryFlag = 1
+    }
+  }
   submitting.value = true
   try {
     await bindOwnerHouse({
       ownerId: currentOwner.value.id,
-      houseId: bindForm.houseId,
+      houseId,
       relation: bindForm.relation,
       primaryFlag: bindForm.primaryFlag
     })
@@ -353,5 +408,19 @@ onMounted(loadData)
 <style scoped>
 .house-tag {
   margin: 0 6px 4px 0;
+}
+
+.phone-text {
+  display: inline-block;
+  width: 106px;
+  font-family: ui-monospace, Consolas, 'Courier New', monospace;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.5px;
+}
+
+.phone-eye {
+  width: 24px;
+  padding: 0;
+  margin-left: 2px;
 }
 </style>

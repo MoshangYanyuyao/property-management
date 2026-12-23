@@ -9,9 +9,14 @@ import com.community.property.entity.RepairOrder;
 import com.community.property.enums.BillStatus;
 import com.community.property.enums.PayMethod;
 import com.community.property.enums.RepairStatus;
+import com.community.property.enums.RepairType;
+import com.community.property.enums.RoleCode;
 import com.community.property.mapper.BillMapper;
 import com.community.property.mapper.PaymentMapper;
+import com.community.property.mapper.ReceiptMapper;
 import com.community.property.mapper.RepairOrderMapper;
+import com.community.property.security.LoginUser;
+import com.community.property.security.SecurityUtils;
 import com.community.property.util.MoneyUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -40,9 +45,24 @@ public class StatisticsService {
     private final BillMapper billMapper;
     private final PaymentMapper paymentMapper;
     private final RepairOrderMapper repairOrderMapper;
+    private final ReceiptMapper receiptMapper;
     private final com.community.property.mapper.SysUserMapper userMapper;
 
     public StatsDtos.DashboardSummary dashboard() {
+        LoginUser user = SecurityUtils.currentUser();
+        boolean admin = user.hasRole(RoleCode.ADMIN.name());
+        boolean finance = user.hasRole(RoleCode.FINANCE.name());
+        if (admin || finance) {
+            return operationDashboard(admin ? "ADMIN" : "FINANCE");
+        }
+        if (user.hasRole(RoleCode.REPAIR.name())) {
+            return repairDashboard(user);
+        }
+        return serviceDashboard(user);
+    }
+
+    /** 管理员 / 财务：社区整体经营看板 */
+    private StatsDtos.DashboardSummary operationDashboard(String scope) {
         QueryWrapper<Bill> validBills = new QueryWrapper<Bill>().eq("deleted", 0).ne("status", BillStatus.VOID.name());
         BigDecimal receivable = MoneyUtils.scale(billMapper.sumReceivable(validBills));
         QueryWrapper<Bill> paidWrapper = new QueryWrapper<Bill>().eq("deleted", 0).ne("status", BillStatus.VOID.name());
@@ -86,23 +106,6 @@ public class StatisticsService {
                 : BigDecimal.valueOf(completedOrderCount * 100L)
                 .divide(BigDecimal.valueOf(orderTotal), 2, RoundingMode.HALF_UP);
 
-        YearMonth start = YearMonth.now().minusMonths(5);
-        List<Map<String, Object>> trendRows = billMapper.selectPeriodTrend(start.toString());
-        Map<String, StatsDtos.TrendPoint> trend = new LinkedHashMap<>();
-        for (int i = 0; i < 6; i++) {
-            String period = start.plusMonths(i).toString();
-            trend.put(period, StatsDtos.TrendPoint.builder()
-                    .period(period).receivable(MoneyUtils.zero()).received(MoneyUtils.zero()).build());
-        }
-        for (Map<String, Object> row : trendRows) {
-            String period = str(row, "period");
-            StatsDtos.TrendPoint point = trend.get(period);
-            if (point != null) {
-                point.setReceivable(MoneyUtils.scale(dec(row, "receivable")));
-                point.setReceived(MoneyUtils.scale(dec(row, "received")));
-            }
-        }
-
         List<StatsDtos.Distribution> billStatusRows = billMapper.countGroupByStatus().stream()
                 .map(row -> StatsDtos.Distribution.builder()
                         .key(str(row, "status"))
@@ -121,15 +124,10 @@ public class StatisticsService {
                         .build())
                 .toList();
 
-        List<StatsDtos.Distribution> repairTypeRows = repairOrderMapper.countGroupByType().stream()
-                .map(row -> StatsDtos.Distribution.builder()
-                        .key(str(row, "repairType"))
-                        .label(str(row, "repairType"))
-                        .count(num(row, "cnt"))
-                        .build())
-                .toList();
+        List<StatsDtos.Distribution> repairTypeRows = "ADMIN".equals(scope) ? repairTypeDistribution() : List.of();
 
         return StatsDtos.DashboardSummary.builder()
+                .scope(scope)
                 .receivableTotal(receivable)
                 .receivedTotal(received)
                 .pendingTotal(MoneyUtils.scale(receivable.subtract(received)))
@@ -142,11 +140,189 @@ public class StatisticsService {
                 .urgentOrderCount(urgentOrderCount)
                 .completedOrderCount(completedOrderCount)
                 .completionRate(completionRate)
-                .monthTrend(new ArrayList<>(trend.values()))
+                .monthTrend(monthTrend())
                 .billStatusDistribution(billStatusRows)
                 .payMethodDistribution(payMethodRows)
                 .repairTypeDistribution(repairTypeRows)
                 .build();
+    }
+
+    /** 客服/前台收费员：只看自己经手的收款、单据与待办的派单/验收，不含社区整体营收 */
+    private StatsDtos.DashboardSummary serviceDashboard(LoginUser user) {
+        Long uid = user.getId();
+        LocalDateTime todayStart = LocalDate.now().atStartOfDay();
+        LocalDateTime monthStart = LocalDate.now().withDayOfMonth(1).atStartOfDay();
+
+        QueryWrapper<Payment> todayWrapper = new QueryWrapper<Payment>()
+                .eq("pay_status", "SUCCESS").eq("operator_id", uid).ge("pay_time", todayStart);
+        BigDecimal myToday = MoneyUtils.scale(paymentMapper.sumAmount(todayWrapper));
+        long myTodayCount = paymentMapper.selectCount(new LambdaQueryWrapper<Payment>()
+                .eq(Payment::getPayStatus, "SUCCESS").eq(Payment::getOperatorId, uid)
+                .ge(Payment::getPayTime, todayStart));
+
+        QueryWrapper<Payment> monthWrapper = new QueryWrapper<Payment>()
+                .eq("pay_status", "SUCCESS").eq("operator_id", uid).ge("pay_time", monthStart);
+        BigDecimal myMonth = MoneyUtils.scale(paymentMapper.sumAmount(monthWrapper));
+        long myMonthCount = paymentMapper.selectCount(new LambdaQueryWrapper<Payment>()
+                .eq(Payment::getPayStatus, "SUCCESS").eq(Payment::getOperatorId, uid)
+                .ge(Payment::getPayTime, monthStart));
+
+        long myReceiptCount = StringUtils.hasText(user.getRealName())
+                ? receiptMapper.selectCount(new LambdaQueryWrapper<com.community.property.entity.Receipt>()
+                .eq(com.community.property.entity.Receipt::getPayee, user.getRealName())
+                .ge(com.community.property.entity.Receipt::getPayTime, monthStart))
+                : 0L;
+
+        long pendingDispatch = repairOrderMapper.selectCount(new LambdaQueryWrapper<RepairOrder>()
+                .eq(RepairOrder::getStatus, RepairStatus.PENDING.name()));
+        long pendingAccept = repairOrderMapper.selectCount(new LambdaQueryWrapper<RepairOrder>()
+                .eq(RepairOrder::getStatus, RepairStatus.PENDING_ACCEPT.name()));
+
+        List<StatsDtos.TrendPoint> myTrend = new ArrayList<>();
+        for (int i = 6; i >= 0; i--) {
+            LocalDate day = LocalDate.now().minusDays(i);
+            BigDecimal amount = MoneyUtils.scale(paymentMapper.sumAmount(new QueryWrapper<Payment>()
+                    .eq("pay_status", "SUCCESS").eq("operator_id", uid)
+                    .ge("pay_time", day.atStartOfDay()).le("pay_time", day.atTime(23, 59, 59))));
+            myTrend.add(StatsDtos.TrendPoint.builder()
+                    .period(day.getMonthValue() + "-" + day.getDayOfMonth())
+                    .received(amount)
+                    .receivable(MoneyUtils.zero())
+                    .build());
+        }
+
+        return StatsDtos.DashboardSummary.builder()
+                .scope("SERVICE")
+                .myTodayReceived(myToday)
+                .myTodayPaymentCount(myTodayCount)
+                .myMonthReceived(myMonth)
+                .myPaymentCount(myMonthCount)
+                .myReceiptCount(myReceiptCount)
+                .pendingDispatchCount(pendingDispatch)
+                .pendingAcceptCount(pendingAccept)
+                .myTrend(myTrend)
+                .repairTypeDistribution(repairTypeDistribution())
+                .build();
+    }
+
+    /** 维修工：只看自己的工单量与维修费收入 */
+    private StatsDtos.DashboardSummary repairDashboard(LoginUser user) {
+        List<RepairOrder> mine = repairOrderMapper.selectList(new LambdaQueryWrapper<RepairOrder>()
+                .eq(RepairOrder::getAssigneeId, user.getId()));
+        long total = mine.size();
+        long pending = mine.stream()
+                .filter(order -> RepairStatus.ASSIGNED.name().equals(order.getStatus())
+                        || RepairStatus.ACCEPTED.name().equals(order.getStatus())
+                        || RepairStatus.PROCESSING.name().equals(order.getStatus()))
+                .count();
+        long completed = mine.stream().filter(order -> RepairStatus.COMPLETED.name().equals(order.getStatus())).count();
+        long pendingAccept = mine.stream()
+                .filter(order -> RepairStatus.PENDING_ACCEPT.name().equals(order.getStatus())).count();
+        BigDecimal completionRate = total == 0 ? MoneyUtils.zero()
+                : BigDecimal.valueOf(completed * 100L).divide(BigDecimal.valueOf(total), 2, RoundingMode.HALF_UP);
+
+        LocalDate today = LocalDate.now();
+        BigDecimal todayIncome = myIncome(mine, today);
+        BigDecimal weekIncome = mine.stream()
+                .filter(order -> inRange(order, today.minusDays(6), today))
+                .map(order -> MoneyUtils.nullToZero(order.getTotalFee()))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal monthIncome = mine.stream()
+                .filter(order -> inRange(order, today.withDayOfMonth(1), today))
+                .map(order -> MoneyUtils.nullToZero(order.getTotalFee()))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal yearIncome = mine.stream()
+                .filter(order -> inRange(order, today.withDayOfYear(1), today))
+                .map(order -> MoneyUtils.nullToZero(order.getTotalFee()))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        List<StatsDtos.TrendPoint> myTrend = new ArrayList<>();
+        YearMonth start = YearMonth.now().minusMonths(5);
+        for (int i = 0; i < 6; i++) {
+            YearMonth month = start.plusMonths(i);
+            BigDecimal income = mine.stream()
+                    .filter(order -> order.getFinishTime() != null
+                            && YearMonth.from(order.getFinishTime()).equals(month))
+                    .map(order -> MoneyUtils.nullToZero(order.getTotalFee()))
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            myTrend.add(StatsDtos.TrendPoint.builder()
+                    .period(month.toString())
+                    .received(MoneyUtils.scale(income))
+                    .receivable(MoneyUtils.zero())
+                    .build());
+        }
+
+        Map<String, Long> statusMap = new LinkedHashMap<>();
+        for (RepairOrder order : mine) {
+            statusMap.merge(order.getStatus(), 1L, Long::sum);
+        }
+        List<StatsDtos.Distribution> myStatusRows = statusMap.entrySet().stream()
+                .map(entry -> StatsDtos.Distribution.builder()
+                        .key(entry.getKey())
+                        .label(repairStatusLabel(entry.getKey()))
+                        .count(entry.getValue())
+                        .build())
+                .toList();
+
+        return StatsDtos.DashboardSummary.builder()
+                .scope("REPAIR")
+                .myOrderCount(total)
+                .myPendingOrderCount(pending)
+                .myCompletedOrderCount(completed)
+                .pendingAcceptCount(pendingAccept)
+                .completionRate(completionRate)
+                .myIncomeToday(todayIncome)
+                .myIncomeWeek(MoneyUtils.scale(weekIncome))
+                .myIncomeMonth(MoneyUtils.scale(monthIncome))
+                .myIncomeYear(MoneyUtils.scale(yearIncome))
+                .myTrend(myTrend)
+                .myOrderStatusDistribution(myStatusRows)
+                .build();
+    }
+
+    private BigDecimal myIncome(List<RepairOrder> orders, LocalDate day) {
+        return MoneyUtils.scale(orders.stream()
+                .filter(order -> inRange(order, day, day))
+                .map(order -> MoneyUtils.nullToZero(order.getTotalFee()))
+                .reduce(BigDecimal.ZERO, BigDecimal::add));
+    }
+
+    private boolean inRange(RepairOrder order, LocalDate from, LocalDate to) {
+        if (order.getFinishTime() == null || order.getTotalFee() == null) {
+            return false;
+        }
+        LocalDate finishDate = order.getFinishTime().toLocalDate();
+        return !finishDate.isBefore(from) && !finishDate.isAfter(to);
+    }
+
+    private List<StatsDtos.TrendPoint> monthTrend() {
+        YearMonth start = YearMonth.now().minusMonths(5);
+        List<Map<String, Object>> trendRows = billMapper.selectPeriodTrend(start.toString());
+        Map<String, StatsDtos.TrendPoint> trend = new LinkedHashMap<>();
+        for (int i = 0; i < 6; i++) {
+            String period = start.plusMonths(i).toString();
+            trend.put(period, StatsDtos.TrendPoint.builder()
+                    .period(period).receivable(MoneyUtils.zero()).received(MoneyUtils.zero()).build());
+        }
+        for (Map<String, Object> row : trendRows) {
+            String period = str(row, "period");
+            StatsDtos.TrendPoint point = trend.get(period);
+            if (point != null) {
+                point.setReceivable(MoneyUtils.scale(dec(row, "receivable")));
+                point.setReceived(MoneyUtils.scale(dec(row, "received")));
+            }
+        }
+        return new ArrayList<>(trend.values());
+    }
+
+    private List<StatsDtos.Distribution> repairTypeDistribution() {
+        return repairOrderMapper.countGroupByType().stream()
+                .map(row -> StatsDtos.Distribution.builder()
+                        .key(str(row, "repairType"))
+                        .label(RepairType.labelOf(str(row, "repairType")))
+                        .count(num(row, "cnt"))
+                        .build())
+                .toList();
     }
 
     public StatsDtos.PaymentStatistics paymentStatistics(LocalDate start, LocalDate end) {
@@ -273,7 +449,7 @@ public class StatisticsService {
                 .toList();
         List<StatsDtos.Distribution> typeRows = typeMap.entrySet().stream()
                 .map(entry -> StatsDtos.Distribution.builder()
-                        .key(entry.getKey()).label(entry.getKey()).count(entry.getValue())
+                        .key(entry.getKey()).label(RepairType.labelOf(entry.getKey())).count(entry.getValue())
                         .build())
                 .toList();
         List<StatsDtos.AssigneeRow> assigneeRows = assigneeMap.entrySet().stream()

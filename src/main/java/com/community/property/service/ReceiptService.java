@@ -99,6 +99,9 @@ public class ReceiptService {
             }
             wrapper.in(Receipt::getBillId, billIds);
         }
+        if (SecurityUtils.isServiceOnly()) {
+            wrapper.eq(Receipt::getPayee, SecurityUtils.currentUser().getRealName());
+        }
         Page<Receipt> result = receiptMapper.selectPage(Page.of(page, size), wrapper);
         return PageResult.of(result.getTotal(), result.getCurrent(), result.getSize(),
                 result.getRecords().stream().map(this::toView).toList());

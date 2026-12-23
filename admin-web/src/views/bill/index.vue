@@ -154,7 +154,7 @@
         <el-form-item label="收费项目" prop="feeItemIds">
           <el-select v-model="generateForm.feeItemIds" multiple collapse-tags placeholder="请选择收费项目" style="width: 100%">
             <el-option
-              v-for="item in feeItems.filter((fee) => fee.status === 1)"
+              v-for="item in feeItems.filter((fee) => fee.status === 'ENABLED')"
               :key="item.id"
               :label="item.name"
               :value="item.id"

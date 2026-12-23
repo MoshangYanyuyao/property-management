@@ -72,8 +72,8 @@
         </el-table-column>
         <el-table-column label="状态" width="90" align="center">
           <template #default="{ row }">
-            <el-tag :type="row.status === 1 ? 'success' : 'info'">
-              {{ row.status === 1 ? '启用' : '停用' }}
+            <el-tag :type="row.status === 'ENABLED' ? 'success' : 'info'">
+              {{ row.status === 'ENABLED' ? '启用' : '停用' }}
             </el-tag>
           </template>
         </el-table-column>
@@ -178,18 +178,50 @@
           </el-col>
           <el-col :span="12">
             <el-form-item label="状态" prop="status">
-              <el-switch v-model="form.status" :active-value="1" :inactive-value="0" active-text="启用" inactive-text="停用" />
+              <el-switch v-model="form.status" active-value="ENABLED" inactive-value="DISABLED" active-text="启用" inactive-text="停用" />
             </el-form-item>
           </el-col>
           <el-col :span="24">
             <el-form-item label="阶梯规则" prop="ladderRule">
-              <el-input
-                v-model="form.ladderRule"
-                type="textarea"
-                :rows="3"
-                :disabled="form.calcMode !== 'LADDER'"
-                placeholder='如 [{"min":0,"max":100,"price":2.5},{"min":100,"max":null,"price":3.6}]'
-              />
+              <div v-if="form.calcMode === 'LADDER'" class="ladder-editor">
+                <div v-for="(tier, idx) in ladderTiers" :key="idx" class="ladder-row">
+                  <el-input-number
+                    v-model="tier.min"
+                    :min="0"
+                    :precision="2"
+                    :step="1"
+                    controls-position="right"
+                    style="width: 130px"
+                    placeholder="最低用量"
+                  />
+                  <span class="ladder-sep">~</span>
+                  <el-input-number
+                    v-model="tier.max"
+                    :min="0"
+                    :precision="2"
+                    :step="1"
+                    controls-position="right"
+                    style="width: 130px"
+                    placeholder="最高用量（留空不封顶）"
+                  />
+                  <span class="ladder-sep">单价</span>
+                  <el-input-number
+                    v-model="tier.price"
+                    :min="0"
+                    :precision="2"
+                    :step="0.1"
+                    controls-position="right"
+                    style="width: 130px"
+                    placeholder="区间单价"
+                  />
+                  <el-button link type="danger" :icon="Delete" @click="removeLadderTier(idx)" :disabled="ladderTiers.length <= 1" />
+                </div>
+                <el-button link type="primary" :icon="Plus" @click="addLadderTier">添加阶梯</el-button>
+                <div class="form-tip">
+                  按用量落入的阶梯区间单价计算，例如 0~100 度为 2.50 元/度，100 度以上为 3.60 元/度。
+                </div>
+              </div>
+              <el-input v-else disabled placeholder="仅「阶梯计价」需要设置阶梯规则" />
             </el-form-item>
           </el-col>
         </el-row>
@@ -205,13 +237,19 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
-import { Plus, RefreshRight, Search } from '@element-plus/icons-vue'
+import { Delete, Plus, RefreshRight, Search } from '@element-plus/icons-vue'
 import { createFeeRule, fetchFeeItems, fetchFeeRules, updateFeeRule } from '@/api/fee'
 import { fetchBuildings, fetchCommunities } from '@/api/base'
 import type { Building, Community } from '@/types/base'
 import type { FeeItem, FeeRule, FeeRuleForm } from '@/types/fee'
 import { formatDate, formatMoney, todayDate } from '@/utils/format'
 import { calcModeOptions, cycleOptions, labelOf, tagTypeOf } from '@/utils/dict'
+
+interface LadderTier {
+  min: number
+  max: number | null
+  price: number
+}
 
 const loading = ref(false)
 const submitting = ref(false)
@@ -236,10 +274,11 @@ const defaultForm = (): FeeRuleForm => ({
   ladderRule: '',
   lateFeeRate: 0,
   effectiveDate: todayDate(),
-  status: 1
+  status: 'ENABLED'
 })
 
 const form = reactive<FeeRuleForm>(defaultForm())
+const ladderTiers = reactive<LadderTier[]>([{ min: 0, max: null, price: 0 }])
 
 const rules: FormRules = {
   feeItemId: [{ required: true, message: '请选择收费项目', trigger: 'change' }],
@@ -291,7 +330,46 @@ function onFeeItemChange(value: number): void {
     form.cycle = item.cycle
     form.lateFeeRate = item.lateFeeRate ?? 0
     form.ladderRule = item.ladderRule ?? ''
+    const tiers = parseLadderTiers(item.ladderRule)
+    ladderTiers.splice(0, ladderTiers.length, ...tiers)
   }
+}
+
+function parseLadderTiers(rule?: string): LadderTier[] {
+  if (!rule) return [{ min: 0, max: null, price: 0 }]
+  try {
+    const parsed = JSON.parse(rule) as Array<{ min?: number; max?: number | null; price?: number }>
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      return parsed.map((t) => ({
+        min: t.min ?? 0,
+        max: t.max ?? null,
+        price: t.price ?? 0
+      }))
+    }
+  } catch {
+    // ignore
+  }
+  return [{ min: 0, max: null, price: 0 }]
+}
+
+function serializeLadderTiers(): string {
+  return JSON.stringify(
+    ladderTiers.map((t) => ({
+      min: Number(t.min) || 0,
+      max: t.max === null ? null : Number(t.max) || 0,
+      price: Number(t.price) || 0
+    }))
+  )
+}
+
+function addLadderTier(): void {
+  const last = ladderTiers[ladderTiers.length - 1]
+  ladderTiers.push({ min: last.max ?? 0, max: null, price: 0 })
+}
+
+function removeLadderTier(idx: number): void {
+  if (ladderTiers.length <= 1) return
+  ladderTiers.splice(idx, 1)
 }
 
 async function onCommunityChange(value: number | null): Promise<void> {
@@ -311,6 +389,7 @@ function openCreate(): void {
   editingId.value = null
   Object.assign(form, defaultForm())
   formBuildings.value = []
+  ladderTiers.splice(0, ladderTiers.length, { min: 0, max: null, price: 0 })
   dialogVisible.value = true
 }
 
@@ -331,6 +410,8 @@ async function openEdit(row: FeeRule): Promise<void> {
   formBuildings.value = row.communityId
     ? await fetchBuildings(row.communityId).catch(() => [])
     : []
+  const tiers = parseLadderTiers(row.ladderRule)
+  ladderTiers.splice(0, ladderTiers.length, ...tiers)
   dialogVisible.value = true
 }
 
@@ -340,11 +421,17 @@ async function submitForm(): Promise<void> {
   if (!valid) return
   submitting.value = true
   try {
+    const payload = { ...form }
+    if (form.calcMode === 'LADDER') {
+      payload.ladderRule = serializeLadderTiers()
+    } else {
+      payload.ladderRule = ''
+    }
     if (editingId.value) {
-      await updateFeeRule(editingId.value, { ...form })
+      await updateFeeRule(editingId.value, payload)
       ElMessage.success('计费规则已更新')
     } else {
-      await createFeeRule({ ...form })
+      await createFeeRule(payload)
       ElMessage.success('计费规则已创建')
     }
     dialogVisible.value = false
@@ -366,3 +453,28 @@ onMounted(async () => {
   loadData()
 })
 </script>
+
+<style scoped>
+.form-tip {
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--pm-text-secondary);
+}
+
+.ladder-editor {
+  width: 100%;
+}
+
+.ladder-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.ladder-sep {
+  color: var(--pm-text-secondary);
+  font-size: 13px;
+}
+</style>

@@ -14,7 +14,8 @@ public final class HouseDtos {
 
     public record HouseSaveRequest(
             @NotNull(message = "所属小区不能为空") Long communityId,
-            @NotNull(message = "所属楼栋不能为空") Long buildingId,
+            /** 楼栋由房屋编号解析得出，前端可不传 */
+            Long buildingId,
             @NotBlank(message = "房号不能为空") String houseNo,
             String unitNo,
             Integer floorNo,
@@ -62,6 +63,8 @@ public final class HouseDtos {
         private String status;
         private String statusLabel;
         private String parkingNo;
+        /** 该房屋绑定车位数（一户可多车位） */
+        private long parkingCount;
         private String ownerNames;
         private List<OwnerBrief> owners;
     }
@@ -71,7 +74,10 @@ public final class HouseDtos {
     public static class OwnerBrief {
         private Long ownerId;
         private String ownerName;
+        /** 完整手机号，仅管理员可见 */
         private String phone;
+        /** 脱敏手机号，所有人可见 */
+        private String maskedPhone;
         private String relation;
         private Integer primaryFlag;
         private String status;

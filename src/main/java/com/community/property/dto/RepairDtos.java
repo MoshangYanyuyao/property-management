@@ -63,6 +63,7 @@ public final class RepairDtos {
         private String ownerName;
         private String maskedPhone;
         private String repairType;
+        private String repairTypeLabel;
         private String description;
         private String urgency;
         private String urgencyLabel;

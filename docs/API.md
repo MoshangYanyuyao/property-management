@@ -102,6 +102,13 @@
 | PUT | `/api/owners/{id}` | owner:save | 修改业主 |
 | POST | `/api/owners/bind` | owner:bind | 绑定房屋 |
 | DELETE | `/api/owners/{ownerId}/houses/{houseId}` | owner:bind | 解绑房屋（保留记录） |
+| GET | `/api/parking-spaces?keyword&status&page&size` | parking:view / house:view | 车位分页（车位编号、绑定房屋、业主脱敏手机号） |
+| POST | `/api/parking-spaces` | parking:save | 新增车位（一户一车位，房屋重复绑定返回 409） |
+| PUT | `/api/parking-spaces/{id}` | parking:save | 修改车位（换房时自动清理原房屋车位号） |
+| DELETE | `/api/parking-spaces/{id}` | parking:save | 删除车位（同时清空房屋车位号） |
+
+> 房屋编号规则：`YGHY-001-1201`（小区码-3位楼栋号-房号），后端按编号自动解析楼栋与楼层（1201 → 12 层），格式不合法返回 400；单小区部署下小区字段锁定，修改房屋时沿用原小区。
+> 手机号可见性：房屋与车位的业主手机号默认返回 `maskedPhone`，管理员额外返回完整 `phone`，前端通过小眼睛按钮切换。
 | GET | `/api/owners/{ownerId}/houses` | owner:view / bill:self | 业主名下房屋 |
 | GET | `/api/owners/mine/houses` | 登录业主 | 小程序：本人房屋 |
 | POST | `/api/owners/self-bind` | 登录业主 | 小程序：自助绑定房屋 |
@@ -255,12 +262,23 @@
 
 | 方法 | 路径 | 权限 | 说明 |
 | --- | --- | --- | --- |
-| GET | `/api/dashboard/summary` | dashboard:view / statistics:view | 首页看板 |
+| GET | `/api/dashboard/summary` | dashboard:view / statistics:view | 首页看板（按登录角色返回不同范围） |
 | GET | `/api/statistics/payment?start&end` | statistics:view / payment:view | 缴费统计 |
 | GET | `/api/statistics/repair?start&end` | statistics:view / repair:view | 工单统计 |
 | GET | `/api/statistics/reconcile?start&end` | statistics:view / payment:view | 对账报表 |
 
-看板 `data` 字段：`receivableTotal、receivedTotal、pendingTotal、arrearsTotal、arrearsCount、todayReceived、todayPaymentCount、billCount、pendingOrderCount、urgentOrderCount、completedOrderCount、completionRate、monthTrend[{period,receivable,received}]、billStatusDistribution[{key,label,count}]、payMethodDistribution[{key,label,count,amount}]、repairTypeDistribution[{key,label,count}]`。
+看板 `data` 字段：`scope、receivableTotal、receivedTotal、pendingTotal、arrearsTotal、arrearsCount、todayReceived、todayPaymentCount、billCount、pendingOrderCount、urgentOrderCount、completedOrderCount、completionRate、monthTrend[{period,receivable,received}]、billStatusDistribution[{key,label,count}]、payMethodDistribution[{key,label,count,amount}]、repairTypeDistribution[{key,label,count}]`。
+
+`scope` 按登录角色返回，未授权数据统一不返回（而非返回 0）：
+
+| scope | 返回范围 |
+| --- | --- |
+| `ADMIN` | 社区整体经营数据 + 全部图表 |
+| `FINANCE` | 应收 / 已收 / 欠费 / 收款方式，不含报修类型分布 |
+| `SERVICE` | 仅 `myTodayReceived、myTodayPaymentCount、myMonthReceived、myPaymentCount、myReceiptCount、pendingDispatchCount、pendingAcceptCount、myTrend（近 7 天我的收款）、repairTypeDistribution`，不返回社区整体营收 |
+| `REPAIR` | 仅 `myOrderCount、myPendingOrderCount、myCompletedOrderCount、pendingAcceptCount、completionRate、myIncomeToday/Week/Month/Year、myTrend（近 6 个月维修费）、myOrderStatusDistribution` |
+
+报修类型字典（`repairType`）：`WATER_ELECTRIC 水电维修`、`PIPELINE 管道疏通`、`DOOR_WINDOW 门窗五金`、`APPLIANCE 家电设备`、`ELEVATOR 电梯故障`、`PUBLIC_AREA 公共区域`、`CLEANING 卫生保洁`、`OTHER 其他`；工单详情额外返回 `repairTypeLabel` 中文名。
 
 对账报表字段：`receivableAmount、receivedAmount、pendingAmount、onlineAmount、cashAmount、otherAmount、refundAmount、verifiedAmount、discountAmount、lateFeeAmount`。
 
@@ -293,5 +311,5 @@
 
 - 功能权限：Controller 方法使用 `@PreAuthorize` 校验权限点，前端菜单/按钮按同一份权限点动态渲染。
 - 数据权限：业主仅能访问本人（含家庭成员绑定）房屋的账单、缴费、收据、工单；维修人员仅能访问指派给自己的工单。
-- 字段脱敏：列表中手机号 `138****0001`、身份证 `1101**********5678`。
+- 字段脱敏：列表中手机号默认 `138****0001`、身份证 `1101**********5678`；管理员可见完整手机号，前端通过小眼睛切换。
 - 操作审计：所有非 GET 请求由 AOP 写入 `sys_operation_log`（操作人、角色、方法、地址、参数摘要、结果、错误、IP、traceId、耗时）。

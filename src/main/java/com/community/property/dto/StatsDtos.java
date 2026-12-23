@@ -11,6 +11,8 @@ public final class StatsDtos {
     @Data
     @Builder
     public static class DashboardSummary {
+        /** 看板视图：ADMIN 经营总览 / FINANCE 财务 / SERVICE 客服前台 / REPAIR 维修工 */
+        private String scope;
         private BigDecimal receivableTotal;
         private BigDecimal receivedTotal;
         private BigDecimal pendingTotal;
@@ -23,10 +25,28 @@ public final class StatsDtos {
         private long urgentOrderCount;
         private long completedOrderCount;
         private BigDecimal completionRate;
+        /** 客服：我的今日收款/本月经手收款与单据 */
+        private BigDecimal myTodayReceived;
+        private long myTodayPaymentCount;
+        private BigDecimal myMonthReceived;
+        private long myPaymentCount;
+        private long myReceiptCount;
+        private long pendingDispatchCount;
+        private long pendingAcceptCount;
+        /** 维修工：我的工单数量与维修费收入 */
+        private long myOrderCount;
+        private long myPendingOrderCount;
+        private long myCompletedOrderCount;
+        private BigDecimal myIncomeToday;
+        private BigDecimal myIncomeWeek;
+        private BigDecimal myIncomeMonth;
+        private BigDecimal myIncomeYear;
         private List<TrendPoint> monthTrend;
+        private List<TrendPoint> myTrend;
         private List<Distribution> billStatusDistribution;
         private List<Distribution> payMethodDistribution;
         private List<Distribution> repairTypeDistribution;
+        private List<Distribution> myOrderStatusDistribution;
     }
 
     @Data

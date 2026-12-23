@@ -36,7 +36,7 @@
       <view v-for="order in orders" :key="order.id" class="card order-card" @tap="goDetail(order.id)">
         <view class="order-top">
           <view class="order-type-wrap">
-            <text class="order-type">{{ order.repairType }}</text>
+            <text class="order-type">{{ order.repairTypeLabel || order.repairType }}</text>
             <StatusTag
               :text="urgencyText(order.urgency, order.urgencyLabel)"
               :type="urgencyTagType(order.urgency)"

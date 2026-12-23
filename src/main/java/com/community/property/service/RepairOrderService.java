@@ -18,6 +18,7 @@ import com.community.property.entity.RepairOrderLog;
 import com.community.property.entity.SysUser;
 import com.community.property.enums.NoticeType;
 import com.community.property.enums.RepairStatus;
+import com.community.property.enums.RepairType;
 import com.community.property.enums.RoleCode;
 import com.community.property.enums.Urgency;
 import com.community.property.mapper.BillMapper;
@@ -102,7 +103,7 @@ public class RepairOrderService {
         order.setOrderNo(BizNoGenerator.repairOrderNo(LocalDateTime.now()));
         order.setHouseId(house.getId());
         order.setOwnerId(ownerId);
-        order.setRepairType(request.repairType());
+        order.setRepairType(RepairType.normalize(request.repairType()));
         order.setDescription(request.description());
         order.setUrgency(urgency);
         order.setContactName(StringUtils.hasText(request.contactName()) ? request.contactName()
@@ -142,7 +143,7 @@ public class RepairOrderService {
         LambdaQueryWrapper<RepairOrder> wrapper = new LambdaQueryWrapper<RepairOrder>()
                 .eq(StringUtils.hasText(status), RepairOrder::getStatus, status)
                 .eq(StringUtils.hasText(urgency), RepairOrder::getUrgency, urgency)
-                .eq(StringUtils.hasText(repairType), RepairOrder::getRepairType, repairType)
+                .eq(StringUtils.hasText(repairType), RepairOrder::getRepairType, RepairType.normalize(repairType))
                 .eq(assigneeId != null, RepairOrder::getAssigneeId, assigneeId)
                 .eq(houseId != null, RepairOrder::getHouseId, houseId)
                 .and(StringUtils.hasText(keyword), w -> w.like(RepairOrder::getOrderNo, keyword)
@@ -259,6 +260,7 @@ public class RepairOrderService {
                     .ownerName(owner == null ? null : owner.getName())
                     .maskedPhone(owner == null ? null : MaskUtils.maskPhone(owner.getPhone()))
                     .repairType(order.getRepairType())
+                    .repairTypeLabel(RepairType.labelOf(order.getRepairType()))
                     .description(order.getDescription())
                     .urgency(order.getUrgency())
                     .urgencyLabel(urgencyLabel(order.getUrgency()))
